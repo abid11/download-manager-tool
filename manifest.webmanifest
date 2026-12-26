@@ -1,0 +1,11 @@
+{
+  "name": "Download Manager Tool",
+  "short_name": "Downloads",
+  "description": "Honest browser downloads for direct file URLs: queue, progress, speed, ETA, pause/resume where the server allows it.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f8fc",
+  "theme_color": "#0b5fff",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
