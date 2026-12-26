@@ -16,7 +16,7 @@
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#14213d;background:#f6f8fc;line-height:1.6}
 a{color:#0b5fff}header{background:#fff;border-bottom:1px solid #dde5f2;position:sticky;top:0;z-index:10}.wrap{max-width:1080px;margin:auto;padding:0 18px}.nav{display:flex;align-items:center;gap:18px;padding:14px 0;flex-wrap:wrap}.brand{font-weight:800;font-size:20px;color:#14213d;text-decoration:none}.brand span{color:#0b5fff}nav{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}nav a{color:#33415c;text-decoration:none;font-weight:600}
 .hero{padding:44px 0 18px}.hero h1{font-size:clamp(30px,5vw,50px);line-height:1.1;margin:0 0 12px}.lead{font-size:19px;color:#45536b;max-width:780px}.card{background:#fff;border:1px solid #dde5f2;border-radius:16px;padding:22px;margin:18px 0;box-shadow:0 6px 24px rgba(20,33,61,.06)}
-label{font-weight:700;display:block;margin:12px 0 6px}textarea,input,select{width:100%;padding:12px;border:1px solid #b9c6dc;border-radius:10px;font:inherit;background:#fff}textarea{min-height:96px;resize:vertical}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:160px}.btn{background:#0b5fff;color:#fff;border:0;padding:12px 18px;border-radius:10px;font-weight:700;cursor:pointer;font:inherit}.btn.secondary{background:#e8eefb;color:#123}.btn.danger{background:#c62828}.btn:disabled{opacity:.5;cursor:not-allowed}.small{font-size:14px;color:#5a6a86}.notice{background:#fff8e1;border:1px solid #f2d492;border-radius:12px;padding:14px 16px}.ok{background:#eaf7ee;border-color:#a9d8b5}
+label{font-weight:700;display:block;margin:12px 0 6px}textarea,input,select{width:100%;padding:12px;border:1px solid #b9c6dc;border-radius:10px;font:inherit;background:#fff}textarea{min-height:96px;resize:vertical}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:160px}.btn{background:#0b5fff;color:#fff;border:0;padding:12px 18px;border-radius:10px;font-weight:700;cursor:pointer;font:inherit}.btn.secondary{background:#e8eefb;color:#123}.btn.danger{background:#c62828}.btn:disabled{opacity:.5;cursor:not-allowed}.small{font-size:14px;color:#5a6a86}.notice{background:#fff8e1;border:1px solid #f2d492;border-radius:12px;padding:14px 16px}
 .task{border:1px solid #dde5f2;border-radius:12px;padding:16px;margin:12px 0;background:#fbfcff}.task h3{margin:0 0 4px;word-break:break-all;font-size:17px}.bar{height:16px;background:#e3eaf6;border-radius:99px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0b5fff,#00b894);transition:width .2s}.stats{display:flex;gap:16px;flex-wrap:wrap;font-variant-numeric:tabular-nums}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.actions .btn{padding:8px 13px}.status{font-weight:800;text-transform:capitalize}.err{color:#b71c1c}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}.grid .card{margin:0}
 .adslot{border:1px dashed #b9c6dc;border-radius:12px;padding:18px;text-align:center;color:#7a879e;background:#fff;margin:18px 0;font-size:14px}
 footer{background:#101a2e;color:#dbe4f5;margin-top:44px;padding:34px 0}footer a{color:#fff}.cookie{position:fixed;left:16px;right:16px;bottom:16px;max-width:760px;margin:auto;background:#14213d;color:#fff;border-radius:14px;padding:16px;z-index:50;box-shadow:0 10px 40px rgba(0,0,0,.3)}.cookie .btn{margin:8px 8px 0 0}
@@ -34,32 +34,46 @@ const fmt=b=>{if(!isFinite(b)||b==null)return 'unknown';const u=['B','KB','MB','
 const eta=s=>{if(!isFinite(s)||s<0)return '—';s=Math.round(s);if(s<60)return s+'s';if(s<3600)return Math.floor(s/60)+'m '+(s%60)+'s';return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'};
 /* ---------- Download engine ---------- */
 let tasks=[],seq=0,active=0;const MAX_ACTIVE=2;
-function addTasks(urls,conns){urls.forEach(u=>{let name='download';try{name=decodeURIComponent(new URL(u).pathname.split('/').filter(Boolean).pop()||'download')}catch(e){}tasks.push({id:++seq,url:u,name,status:'queued',conns,total:null,received:0,segments:null,controllers:[],parts:null,type:'application/octet-stream',speed:0,lastBytes:0,lastTime:0,note:'',range:false,blobUrl:null});});renderQueue();pump();}
+function addTasks(urls,conns){urls.forEach(u=>{let name='download';try{name=decodeURIComponent(new URL(u).pathname.split('/').filter(Boolean).pop()||'download')}catch(e){}tasks.push({id:++seq,url:u,name,status:'queued',conns,total:null,received:0,segments:null,controllers:[],type:'application/octet-stream',speed:0,lastBytes:0,lastTime:0,note:'',range:false,blobUrl:null});});renderQueue();pump();}
 function pump(){while(active<MAX_ACTIVE){const t=tasks.find(x=>x.status==='queued');if(!t)break;active++;run(t).finally(()=>{active--;pump();renderQueue();});}}
 async function run(t){t.status='connecting';t.note='Checking whether the server allows browser access (CORS) and Range requests…';renderQueue();
  try{
   if(!t.segments){
+   /* 1) Learn the total size. Content-Length is readable cross-origin; Content-Range often is not exposed, so a Range probe alone cannot be trusted for size. */
+   let headTotal=null,headType=null;
+   try{const h=await fetch(t.url,{method:'HEAD'});if(h.ok){headTotal=parseInt(h.headers.get('content-length')||'',10)||null;headType=h.headers.get('content-type');}}catch(e){if(t.status==='paused'||t.status==='cancelled')return;}
+   /* 2) Probe Range support with a single byte. */
    let probe=null;try{const c=new AbortController();t.controllers=[c];probe=await fetch(t.url,{headers:{Range:'bytes=0-0'},signal:c.signal});}catch(e){if(t.status==='paused'||t.status==='cancelled')return;throw e;}
    const cr=probe.headers.get('content-range');
-   if(probe.status===206&&cr&&cr.includes('/')){t.total=parseInt(cr.split('/')[1],10);t.range=true;t.type=probe.headers.get('content-type')||t.type;try{await probe.arrayBuffer()}catch(e){}
+   const rangeTotal=(probe.status===206&&cr&&cr.includes('/'))?parseInt(cr.split('/')[1],10):null;
+   const total=rangeTotal||headTotal;
+   if(probe.status===206&&total>1){t.total=total;t.range=true;t.type=probe.headers.get('content-type')||headType||t.type;try{await probe.arrayBuffer()}catch(e){}
     const n=Math.max(1,Math.min(t.conns,Math.ceil(t.total/(256*1024))||1));const size=Math.ceil(t.total/n);t.segments=[];for(let i=0;i<n;i++){const s=i*size,e=Math.min(t.total-1,s+size-1);if(s<=e)t.segments.push({start:s,end:e,got:0,parts:[]});}
     t.note=n>1?('Server supports Range + CORS, so this file is downloading in '+n+' parallel chunks.'):'Server supports Range + CORS. Single connection selected, so pause/resume can continue from where it stopped.';
-   }else{ /* No Range: stream the whole response we already have */
+   }else if(probe.status===206){
+    /* Range works but the server will not tell the browser the total size: fetch the whole file in one stream instead of trusting the 1-byte probe. */
+    try{await probe.arrayBuffer()}catch(e){}
+    const c=new AbortController();t.controllers=[c];const res=await fetch(t.url,{signal:c.signal});
+    if(!res.ok)throw new Error('Server replied '+res.status+' '+res.statusText);
+    t.range=false;t.total=parseInt(res.headers.get('content-length')||'',10)||headTotal;t.type=res.headers.get('content-type')||headType||t.type;
+    t.segments=[{start:0,end:t.total?t.total-1:Infinity,got:0,parts:[]}];t.firstResponse=res;
+    t.note='This server does not expose the file size needed for chunked/resumable downloads, so one connection is used. Pause may restart this file.';
+   }else{
     if(!probe.ok)throw new Error('Server replied '+probe.status+' '+probe.statusText);
-    t.range=false;t.total=parseInt(probe.headers.get('content-length')||'',10)||null;t.type=probe.headers.get('content-type')||t.type;
-    t.segments=[{start:0,end:t.total?t.total-1:Infinity,got:0,parts:[]}];
+    t.range=false;t.total=parseInt(probe.headers.get('content-length')||'',10)||headTotal;t.type=probe.headers.get('content-type')||headType||t.type;
+    t.segments=[{start:0,end:t.total?t.total-1:Infinity,got:0,parts:[]}];t.firstResponse=probe;
     t.note='This server does not offer Range downloads to the browser, so one connection is used. Pause may restart this file from the beginning.';
-    t.firstResponse=probe;
    }
   }
   t.status='downloading';t.lastBytes=t.received;t.lastTime=performance.now();renderQueue();
   await Promise.all(t.segments.map(seg=>downloadSegment(t,seg)));
   if(t.status==='paused'||t.status==='cancelled')return;
+  if(t.total&&t.received<t.total)throw new Error('Download ended early: received '+t.received+' of '+t.total+' bytes');
   const parts=[];t.segments.forEach(s=>s.parts.forEach(p=>parts.push(p)));
-  const blob=new Blob(parts,{type:t.type});t.blobUrl=URL.createObjectURL(blob);t.status='complete';t.speed=0;t.note='Finished. Use “Save to device” — your browser may also have saved it automatically.';renderQueue();saveTask(t);
+  const blob=new Blob(parts,{type:t.type});t.blobUrl=URL.createObjectURL(blob);t.status='complete';t.speed=0;t.note='Finished ('+fmt(blob.size)+'). Use “Save to device” — your browser may also have saved it automatically.';renderQueue();saveTask(t);
  }catch(e){if(t.status==='paused'||t.status==='cancelled'){renderQueue();return;}t.status='error';t.speed=0;
   t.note='Could not download this file in the browser. Common causes: the site blocks cross-origin requests (no CORS permission), the link is not a direct file link, it needs a login/paywall, or the server refused the request. ('+(e.message||e)+')';renderQueue();}}
-async function downloadSegment(t,seg){if(seg.got>=(seg.end-seg.start+1)&&isFinite(seg.end))return;
+async function downloadSegment(t,seg){if(isFinite(seg.end)&&seg.got>=(seg.end-seg.start+1))return;
  let res;
  if(t.firstResponse&&seg.start===0&&seg.got===0){res=t.firstResponse;t.firstResponse=null;}
  else{const c=new AbortController();t.controllers.push(c);const headers={};if(t.range)headers.Range='bytes='+(seg.start+seg.got)+'-'+seg.end;
@@ -71,8 +85,8 @@ async function downloadSegment(t,seg){if(seg.got>=(seg.end-seg.start+1)&&isFinit
  while(true){const{done,value}=await reader.read();if(done)break;if(t.status==='paused'||t.status==='cancelled'){try{await reader.cancel()}catch(e){}return;}
   seg.parts.push(value);seg.got+=value.length;t.received+=value.length;tick(t);}}
 function tick(t){const now=performance.now();if(now-t.lastTime>=500){const inst=(t.received-t.lastBytes)/((now-t.lastTime)/1000);t.speed=t.speed?t.speed*0.6+inst*0.4:inst;t.lastBytes=t.received;t.lastTime=now;renderQueue();}}
-function pauseTask(id){const t=tasks.find(x=>x.id===id);if(!t||t.status!=='downloading'&&t.status!=='connecting')return;t.status='paused';t.speed=0;t.controllers.forEach(c=>{try{c.abort()}catch(e){}});t.note=t.range?'Paused. Resume will continue each chunk from the byte it reached.':'Paused. This server does not support Range, so resuming restarts the file.';if(!t.range){t.segments=null;t.received=0;}renderQueue();}
-function resumeTask(id){const t=tasks.find(x=>x.id===id);if(!t)return;t.status='queued';renderQueue();pump();}
+function pauseTask(id){const t=tasks.find(x=>x.id===id);if(!t||(t.status!=='downloading'&&t.status!=='connecting'))return;t.status='paused';t.speed=0;t.controllers.forEach(c=>{try{c.abort()}catch(e){}});t.note=t.range?'Paused. Resume will continue each chunk from the byte it reached.':'Paused. This server does not support resumable downloads here, so resuming restarts the file.';if(!t.range){t.segments=null;t.received=0;}renderQueue();}
+function resumeTask(id){const t=tasks.find(x=>x.id===id);if(!t)return;if(t.status==='error'||t.status==='cancelled'){t.segments=null;t.received=0;}t.status='queued';renderQueue();pump();}
 function cancelTask(id){const t=tasks.find(x=>x.id===id);if(!t)return;t.status='cancelled';t.speed=0;t.controllers.forEach(c=>{try{c.abort()}catch(e){}});t.segments=null;t.received=0;renderQueue();}
 function saveTask(t){if(!t.blobUrl)return;const a=document.createElement('a');a.href=t.blobUrl;a.download=t.name;document.body.appendChild(a);a.click();a.remove();}
 function renderQueue(){const q=$('#queue');if(!q)return;if(!tasks.length){q.innerHTML='<p class="small">Your queue is empty. Paste one or more direct file URLs above — one per line.</p>';return;}
@@ -89,23 +103,23 @@ function renderQueue(){const q=$('#queue');if(!q)return;if(!tasks.length){q.inne
  +(t.status==='complete'?'<button class="btn" onclick="saveTask(tasks.find(x=>x.id==='+t.id+'))">Save to device</button>':'')
  +'<a class="btn secondary" style="text-decoration:none" href="'+esc(t.url)+'" target="_blank" rel="noopener">Open direct link</a></div></div>';}).join('');}
 /* ---------- Pages ---------- */
-const SAMPLE='https://raw.githubusercontent.com/abid11/download-manager-tool/main/README.md';
+const SAMPLE='https://raw.githubusercontent.com/abid11/download-manager-tool/main/index.html';
 function home(){meta('Download Manager Tool — Honest Browser Downloads with Progress, Speed & ETA','Paste a direct file URL and download in your browser with a queue, progress, speed, ETA and pause/resume where the server allows it.','/');
  app.innerHTML=`<section class="hero"><h1>Download direct files, with honest progress.</h1><p class="lead">Paste a direct file URL. Your browser fetches it here with a progress bar, live speed in MB/s, an ETA and a queue — then saves it to your device. No account, no uploads, and no pretending we can beat your internet connection.</p></section>
  <section class="card" aria-label="Download tool"><label for="urls">Direct file URL(s) — one per line</label><textarea id="urls" placeholder="https://example.com/files/report.pdf" inputmode="url"></textarea>
- <div class="row"><div><label for="conns">Connections per file</label><select id="conns"><option value="1">1 (single)</option><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select><p class="small">Extra connections are used <strong>only</strong> when the server supports both Range requests and CORS. Otherwise one connection is used automatically.</p></div></div>
+ <div class="row"><div><label for="conns">Connections per file</label><select id="conns"><option value="1">1 (single)</option><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select><p class="small">Extra connections are used <strong>only</strong> when the server supports both Range requests and CORS and exposes the file size. Otherwise one connection is used automatically.</p></div></div>
  <div class="actions"><button class="btn" id="add">Add to queue &amp; download</button><button class="btn secondary" id="sample">Try a CORS-enabled sample file</button></div>
  <p class="small" id="msg" role="status"></p><h2>Queue</h2><div id="queue"></div></section>
  <div class="notice"><strong>Please only download files you have the right to download.</strong> This tool cannot download YouTube or other streaming-site media, protected, login-only or paywalled content, and it cannot exceed your internet speed or the server's speed. Some sites block browser downloads from other websites (CORS) — when that happens we say so, and the “Open direct link” button lets your browser handle it natively.</div>
  <div class="adslot">Advertisement space (prepared for Google AdSense after approval)</div>
  <section class="grid">
- <div class="card"><h2>How it works</h2><p>Your browser connects directly to the file server. We first probe with a tiny Range request. If the server replies with partial content and CORS permission, the file is split into chunks downloaded in parallel and reassembled on your device.</p></div>
- <div class="card"><h2>Pause, resume, cancel</h2><p>With Range support, pause keeps every byte received and resume continues each chunk where it stopped. Without Range support, pause stops the transfer and resume restarts that file — we label which case applies on each download.</p></div>
+ <div class="card"><h2>How it works</h2><p>Your browser connects directly to the file server. We first check the file size and probe with a tiny Range request. If the server replies with partial content and CORS permission, the file is split into chunks downloaded in parallel and reassembled on your device.</p></div>
+ <div class="card"><h2>Pause, resume, cancel</h2><p>With Range support, pause keeps every byte received and resume continues each chunk where it stopped. Without it, pause stops the transfer and resume restarts that file — we label which case applies on each download.</p></div>
  <div class="card"><h2>Private by design</h2><p>Files never pass through our server. There is no server-side proxy: the transfer is browser-to-source, and the finished file is assembled in your browser's memory before saving.</p></div></section>
  <section class="card"><h2>Recommended</h2><p class="small"><strong>Disclosure:</strong> recommendations below are editorial. If affiliate links are added in future, they will be clearly marked and may earn a commission at no extra cost to you. Nothing here is required to use the free tool.</p><ul><li>Keep your browser updated — modern browsers handle large files and Range requests far better.</li><li>For very large files, a desktop download manager or your browser's built-in downloader may be more reliable than any web page.</li><li>Check free storage before starting multi-gigabyte downloads; the file is held in memory until it is saved.</li></ul></section>
  <section class="card"><h2>Frequently asked questions</h2><h3>Will this make downloads faster than my connection?</h3><p>No. Nothing can exceed your internet speed or the server's limit. Parallel chunks can only help when a single connection is being throttled below what your line can do.</p><h3>Why did a link fail?</h3><p>Usually CORS: the file's website has not given other websites permission to read it in a browser. A direct link that works in your address bar can still be blocked here. Use “Open direct link” as the fallback.</p><h3>Can it download videos from streaming sites?</h3><p>No. It only fetches direct file URLs you provide, and only where the server permits browser access. It does not bypass logins, paywalls, DRM or other protection.</p><h3>What is the size limit?</h3><p>There is no artificial limit, but the file is assembled in browser memory, so very large files may fail on phones or low-memory devices.</p></section>`;
  $('#add').onclick=()=>{const lines=$('#urls').value.split(/\n+/).map(s=>s.trim()).filter(Boolean);const good=[],bad=[];lines.forEach(u=>{try{const x=new URL(u);if(!/^https?:$/.test(x.protocol))throw 0;good.push(u)}catch(e){bad.push(u)}});$('#msg').textContent=bad.length?('Skipped invalid URL(s): '+bad.join(', ')):(good.length?good.length+' file(s) added to the queue.':'Paste at least one direct file URL first.');if(good.length){addTasks(good,parseInt($('#conns').value,10));$('#urls').value='';}};
- $('#sample').onclick=()=>{$('#urls').value=SAMPLE;$('#msg').textContent='Sample added: a small public README file served with CORS permission. Press “Add to queue & download”.';};
+ $('#sample').onclick=()=>{$('#urls').value=SAMPLE;$('#msg').textContent='Sample added: this site’s own public source file, served with CORS permission. Press “Add to queue & download”.';};
  renderQueue();}
 const POSTS=[
 ['how-browser-download-managers-work','How browser download managers actually work','What happens between pasting a URL and saving the file — fetch, streams, chunks and reassembly, explained plainly.'],
