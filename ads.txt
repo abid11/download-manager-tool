@@ -1,0 +1,2 @@
+# AdSense preparation: replace the placeholder publisher ID with your real one after AdSense approval.
+# Example format: google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
