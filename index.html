@@ -36,7 +36,7 @@ const eta=s=>{if(!isFinite(s)||s<0)return '—';s=Math.round(s);if(s<60)return s
 let tasks=[],seq=0,active=0;const MAX_ACTIVE=2;
 function addTasks(urls,conns){urls.forEach(u=>{let name='download';try{name=decodeURIComponent(new URL(u).pathname.split('/').filter(Boolean).pop()||'download')}catch(e){}tasks.push({id:++seq,url:u,name,status:'queued',conns,total:null,received:0,segments:null,controllers:[],type:'application/octet-stream',speed:0,lastBytes:0,lastTime:0,note:'',range:false,blobUrl:null});});renderQueue();pump();}
 function pump(){while(active<MAX_ACTIVE){const t=tasks.find(x=>x.status==='queued');if(!t)break;active++;run(t).finally(()=>{active--;pump();renderQueue();});}}
-async function run(t){t.status='connecting';t.note='Checking whether the server allows browser access (CORS) and Range requests…';renderQueue();
+async function run(t){t.status='connecting';t.note=t.segments?'Resuming from where it stopped.':'Checking whether the server allows browser access (CORS) and Range requests…';renderQueue();
  try{
   if(!t.segments){
    /* 1) Learn the total size. Content-Length is readable cross-origin; Content-Range often is not exposed, so a Range probe alone cannot be trusted for size. */
