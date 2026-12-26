@@ -65,12 +65,12 @@ async function run(t){t.status='connecting';t.note='Checking whether the server 
     t.note='This server does not offer Range downloads to the browser, so one connection is used. Pause may restart this file from the beginning.';
    }
   }
-  t.status='downloading';t.lastBytes=t.received;t.lastTime=performance.now();renderQueue();
+  if(t.status==='paused'||t.status==='cancelled')return;t.status='downloading';t.lastBytes=t.received;t.lastTime=performance.now();renderQueue();
   await Promise.all(t.segments.map(seg=>downloadSegment(t,seg)));
   if(t.status==='paused'||t.status==='cancelled')return;
   if(t.total&&t.received<t.total)throw new Error('Download ended early: received '+t.received+' of '+t.total+' bytes');
   const parts=[];t.segments.forEach(s=>s.parts.forEach(p=>parts.push(p)));
-  const blob=new Blob(parts,{type:t.type});t.blobUrl=URL.createObjectURL(blob);t.status='complete';t.speed=0;t.note='Finished ('+fmt(blob.size)+'). Use “Save to device” — your browser may also have saved it automatically.';renderQueue();saveTask(t);
+  fixName(t);const blob=new Blob(parts,{type:t.type});t.blobUrl=URL.createObjectURL(blob);t.status='complete';t.speed=0;t.note='Finished ('+fmt(blob.size)+'). Use “Save to device” — your browser may also have saved it automatically.';renderQueue();saveTask(t);
  }catch(e){if(t.range&&!t.fellBack&&t.status!=='paused'&&t.status!=='cancelled'){t.fellBack=true;t.gen=(t.gen||0)+1;t.controllers.forEach(c=>{try{c.abort()}catch(_){}});t.range=false;t.firstResponse=null;t.segments=[{start:0,end:t.total?t.total-1:Infinity,got:0,parts:[]}];t.received=0;t.note='Parallel chunks were refused by this server, so retrying as a single connection…';renderQueue();await new Promise(r=>setTimeout(r,300));return run(t);}if(t.status==='paused'||t.status==='cancelled'){renderQueue();return;}t.status='error';t.speed=0;
   t.note='Could not download this file in the browser. Common causes: the site blocks cross-origin requests (no CORS permission), the link is not a direct file link, it needs a login/paywall, or the server refused the request. ('+(e.message||e)+')';renderQueue();}}
 async function downloadSegment(t,seg){const gen=t.gen||0;if(isFinite(seg.end)&&seg.got>=(seg.end-seg.start+1))return;
@@ -84,14 +84,14 @@ async function downloadSegment(t,seg){const gen=t.gen||0;if(isFinite(seg.end)&&s
  const reader=res.body.getReader();
  while(true){const{done,value}=await reader.read();if(done)break;if(gen!==(t.gen||0)||t.status==='paused'||t.status==='cancelled'){try{await reader.cancel()}catch(e){}return;}
   seg.parts.push(value);seg.got+=value.length;t.received+=value.length;tick(t);}}
-function tick(t){const now=performance.now();if(now-t.lastTime>=500){const inst=(t.received-t.lastBytes)/((now-t.lastTime)/1000);t.speed=t.speed?t.speed*0.6+inst*0.4:inst;t.lastBytes=t.received;t.lastTime=now;renderQueue();}}
+function tick(t){const now=performance.now();if(now-t.lastTime>=500){const inst=(t.received-t.lastBytes)/((now-t.lastTime)/1000);t.speed=t.speed?t.speed*0.6+inst*0.4:inst;t.lastBytes=t.received;t.lastTime=now;updateProgress(t);}}
 function pauseTask(id){const t=tasks.find(x=>x.id===id);if(!t||(t.status!=='downloading'&&t.status!=='connecting'))return;t.status='paused';t.speed=0;t.controllers.forEach(c=>{try{c.abort()}catch(e){}});t.note=t.range?'Paused. Resume will continue each chunk from the byte it reached.':'Paused. This server does not support resumable downloads here, so resuming restarts the file.';if(!t.range){t.segments=null;t.received=0;}renderQueue();}
 function resumeTask(id){const t=tasks.find(x=>x.id===id);if(!t)return;if(t.status==='error'||t.status==='cancelled'){t.segments=null;t.received=0;}t.status='queued';renderQueue();pump();}
 function cancelTask(id){const t=tasks.find(x=>x.id===id);if(!t)return;t.status='cancelled';t.speed=0;t.controllers.forEach(c=>{try{c.abort()}catch(e){}});t.segments=null;t.received=0;renderQueue();}
-function saveTask(t){if(!t.blobUrl)return;const a=document.createElement('a');a.href=t.blobUrl;a.download=t.name;document.body.appendChild(a);a.click();a.remove();}
-function renderQueue(){const q=$('#queue');if(!q)return;if(!tasks.length){q.innerHTML='<p class="small">Your queue is empty. Paste one or more direct file URLs above — one per line.</p>';return;}
+function fixName(t){if(/\.[a-z][a-z0-9]{1,4}$/i.test(t.name))return;const m={'application/pdf':'.pdf','image/jpeg':'.jpg','image/png':'.png','image/gif':'.gif','image/webp':'.webp','image/svg+xml':'.svg','text/plain':'.txt','text/html':'.html','application/zip':'.zip','application/json':'.json','audio/mpeg':'.mp3','video/mp4':'.mp4','application/octet-stream':'.bin'};const ext=m[(t.type||'').split(';')[0].trim()];if(ext)t.name+=ext;} function saveTask(t){fixName(t);if(!t.blobUrl)return;const a=document.createElement('a');a.href=t.blobUrl;a.download=t.name;document.body.appendChild(a);a.click();a.remove();}
+function updateProgress(t){const el=document.querySelector('[data-task="'+t.id+'"]');if(!el){renderQueue();return;}const pct=t.total?Math.min(100,t.received/t.total*100):(t.status==='complete'?100:0);const bar=el.querySelector('.bar i');if(bar)bar.style.width=pct+'%';const sp=el.querySelectorAll('.stats span');const remain=t.total&&t.speed>0?(t.total-t.received)/t.speed:Infinity;if(sp[1])sp[1].textContent=pct.toFixed(1)+'%';if(sp[2])sp[2].textContent=fmt(t.received)+' / '+fmt(t.total);if(sp[3])sp[3].textContent=t.speed?(t.speed/1048576).toFixed(2)+' MB/s':'0.00 MB/s';if(sp[4])sp[4].textContent='ETA '+eta(remain);} function renderQueue(){const q=$('#queue');if(!q)return;if(!tasks.length){q.innerHTML='<p class="small">Your queue is empty. Paste one or more direct file URLs above — one per line.</p>';return;}
  q.innerHTML=tasks.map(t=>{const pct=t.total?Math.min(100,t.received/t.total*100):(t.status==='complete'?100:0);const remain=t.total&&t.speed>0?(t.total-t.received)/t.speed:Infinity;
- return '<div class="task"><h3>'+esc(t.name)+'</h3><div class="small" style="word-break:break-all">'+esc(t.url)+'</div>'
+ return '<div class="task" data-task="'+t.id+'"><h3>'+esc(t.name)+'</h3><div class="small" style="word-break:break-all">'+esc(t.url)+'</div>'
  +'<div class="bar" role="progressbar" aria-valuenow="'+Math.round(pct)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'
  +'<div class="stats"><span class="status">'+esc(t.status)+'</span><span>'+pct.toFixed(1)+'%</span><span>'+fmt(t.received)+' / '+fmt(t.total)+'</span><span>'+(t.speed?(t.speed/1048576).toFixed(2)+' MB/s':'0.00 MB/s')+'</span><span>ETA '+eta(remain)+'</span>'+(t.segments&&t.segments.length>1?'<span>'+t.segments.length+' connections</span>':'')+'</div>'
  +(t.note?'<p class="small '+(t.status==='error'?'err':'')+'">'+esc(t.note)+'</p>':'')
@@ -99,7 +99,7 @@ function renderQueue(){const q=$('#queue');if(!q)return;if(!tasks.length){q.inne
  +((t.status==='downloading'||t.status==='connecting')?'<button class="btn secondary" onclick="pauseTask('+t.id+')">Pause</button>':'')
  +(t.status==='paused'?'<button class="btn" onclick="resumeTask('+t.id+')">Resume</button>':'')
  +((t.status==='error'||t.status==='cancelled')?'<button class="btn" onclick="resumeTask('+t.id+')">Retry</button>':'')
- +(!['complete','cancelled'].includes(t.status)?'<button class="btn danger" onclick="cancelTask('+t.id+')">Cancel</button>':'')
+ +(!['complete','cancelled'].includes(t.status)?'<button class="btn danger" onclick="cancelTask('+t.id+')">'+(t.status==='error'?'Remove':'Cancel')+'</button>':'')
  +(t.status==='complete'?'<button class="btn" onclick="saveTask(tasks.find(x=>x.id==='+t.id+'))">Save to device</button>':'')
  +'<a class="btn secondary" style="text-decoration:none" href="'+esc(t.url)+'" target="_blank" rel="noopener">Open direct link</a></div></div>';}).join('');}
 /* ---------- Pages ---------- */
