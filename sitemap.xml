@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://download-manager-tool.vercel.app/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+<url><loc>https://download-manager-tool.vercel.app/blog</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/how-browser-download-managers-work</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/what-is-a-range-request</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/why-cors-blocks-some-downloads</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/pause-and-resume-explained</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/do-multiple-connections-help</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/reading-speed-and-eta</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/downloading-large-files-on-mobile</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/direct-links-vs-download-pages</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/stay-legal-download-rights</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/blog/troubleshooting-failed-downloads</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/about</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/privacy</loc></url>
+<url><loc>https://download-manager-tool.vercel.app/contact</loc></url>
+</urlset>
